@@ -5,12 +5,20 @@ const FALLBACK_TEAMS=[
 {name:"Team ALPHA",base:"Vijay Nagar Base",lat:22.745,lng:75.895,cap:["Building Collapse","Fire","Crowd Emergency"],members:18,speed:30},
 {name:"Team BRAVO",base:"Palasia Base",lat:22.720,lng:75.885,cap:["Road Accident","Crowd Emergency","Fire"],members:14,speed:34},
 {name:"Team CHARLIE",base:"Rajwada Base",lat:22.713,lng:75.850,cap:["Flood","Gas Leak","Chemical Spill"],members:16,speed:28}];
-async function api(path,body){
- const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
- const d=await r.json().catch(()=>({}));
- if(!r.ok)throw Object.assign(new Error(d.error||('HTTP '+r.status)),{data:d});
- state.api=true;$('apiPill').textContent='Backend: Vercel API connected';
- return d;
+const API_BASE=location.hostname.endsWith('github.io')?'https://rescuesync-ai-matrix.vercel.app':'';
+async function api(path,body,retry=true){
+ try{
+  const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),15000);
+  const r=await fetch(API_BASE+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:ctl.signal});
+  clearTimeout(t);
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(d.error||('HTTP '+r.status)),{data:d});
+  state.api=true;const pill=$('apiPill');if(pill){pill.textContent='Backend: Vercel API connected';pill.style.background='';pill.style.color='';pill.style.borderColor=''}
+  return d;
+ }catch(e){
+  if(retry&&!e.data)return api(path,body,false); // one retry for cold start / network blip
+  throw e;
+ }
 }
 function apiFail(e){state.api=false;$('apiPill').textContent='Backend: offline fallback mode';$('apiPill').style.background='#fef9c3';$('apiPill').style.color='#854d0e';$('apiPill').style.borderColor='#fde68a';console.warn(e)}
 // ---- login ----
@@ -62,27 +70,39 @@ $('pinOverlay').addEventListener('click',e=>{if(e.target===$('pinOverlay'))close
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 $('email').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 let map,layer;
-function showApp(user){
+async function showApp(user){
  $('loginView').style.display='none';$('appView').style.display='block';
  $('userName').textContent=user.name;$('userEmail').textContent=user.email;
- if(!map){
-  map=L.map('map').setView([22.72,75.88],12);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(map);
-  layer=L.layerGroup().addTo(map);
- }
- setTimeout(()=>{map.invalidateSize();drawMap()},400);
- loadData();renderTeams();
+ renderTeams();
+ try{
+  if(!map&&typeof L!=='undefined'){
+   map=L.map('map').setView([22.72,75.88],12);
+   L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(map);
+   layer=L.layerGroup().addTo(map);
+  }
+ }catch(e){console.warn('Map init failed',e)}
+ if(map)setTimeout(()=>{map.invalidateSize();drawMap()},400);
+ log('Connecting to backend API…');
+ await loadData();
+ renderReports();renderTeams();drawMap();
+ // Auto-run full pipeline so dashboard is populated immediately; step buttons replay it
+ await step(2);await step(4);
+ log('Dashboard ready. Use the step buttons to replay the demo flow.');
 }
 const saved=sessionStorage.getItem('rs_user');
 if(saved)showApp(JSON.parse(saved));
 // ---- data / local fallback engine ----
-async function loadData(){
- try{const d=await api('/api/reports');state.reports=d.reports;state.incidentDefs=d.incidents;state.teams=d.teams}
- catch(e){apiFail(e);state.teams=FALLBACK_TEAMS;
-  // minimal fallback data fetched from embedded copy below
-  state.reports=FB_REPORTS;state.incidentDefs=FB_INCIDENTS;}
- drawMap();
+let dataPromise=null;
+function loadData(){
+ if(state.reports.length)return Promise.resolve();
+ if(!dataPromise)dataPromise=(async()=>{
+  try{const d=await api('/api/reports');state.reports=d.reports;state.incidentDefs=d.incidents;state.teams=d.teams}
+  catch(e){apiFail(e);state.teams=FALLBACK_TEAMS;state.reports=FB_REPORTS;state.incidentDefs=FB_INCIDENTS;}
+  drawMap();
+ })();
+ return dataPromise;
 }
+loadData(); // warm up backend + preload while user is on login screen
 const FB_INCIDENTS=[
 {id:1,name:"Vijay Nagar",lat:22.7533,lng:75.8937,type:"Building Collapse",people:14,sev:5,risk:10},
 {id:2,name:"Rajwada",lat:22.7179,lng:75.8545,type:"Fire",people:8,sev:5,risk:9},
@@ -184,7 +204,7 @@ function renderTeams(){
  (state.incidents.length?`<p style="color:var(--muted);font-size:12.5px;margin-top:12px">${Math.max(0,state.incidents.length-state.assignments.length)} incident(s) queued by priority.${state.blocked?' <b style="color:#dc2626">AB Road blocked — routes recalculated.</b>':''}</p>`:'');
 }
 function drawMap(){
- if(!map)return;layer.clearLayers();
+ if(!map||typeof L==='undefined')return;layer.clearLayers();
  const colors={critical:"#ef4444",high:"#f97316",medium:"#eab308",low:"#22c55e"};
  (state.incidents.length?state.incidents:state.incidentDefs).forEach(i=>{
   L.circleMarker([i.lat,i.lng],{radius:11,color:"#fff",weight:2,fillColor:colors[sevName(i.sev)],fillOpacity:.95}).addTo(layer)
@@ -212,24 +232,30 @@ function applyResult(d){
  (d.logs||[]).forEach(log);
  renderReports();renderIncidents();renderTeams();drawMap();
 }
+function setBusy(b){document.querySelectorAll('.stepBtn,.btn.red,.btn.amber,.btn.green').forEach(x=>x.disabled=b)}
 async function step(n){
+ setBusy(true);
+ try{await stepInner(n)}finally{setBusy(false)}
+}
+async function stepInner(n){
  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
  $('p'+n)?.classList.add('active');
- if(n===1){if(!state.reports.length)await loadData();renderReports();log(state.reports.length+' raw reports received from calls, WhatsApp, social media & agencies.')}
+ if(n===1){await loadData();renderReports();log(state.reports.length+' raw reports received from calls, WhatsApp, social media & agencies.')}
  if(n===2){
   try{const d=await api('/api/process',{reports:state.reports,incidents:state.incidentDefs});applyResult(d)}
   catch(e){apiFail(e);applyResult(localProcess(state.reports,state.incidentDefs))}
   log(`AI consolidation complete: ${state.reports.length} reports -> ${state.incidents.length} unique incidents.`);
  }
- if(n===3){if(!state.incidents.length)await step(2);renderIncidents();log('Incidents prioritised by severity, people trapped, type risk & confidence.')}
+ if(n===3){if(!state.incidents.length)await stepInner(2);renderIncidents();log('Incidents prioritised by severity, people trapped, type risk & confidence.')}
  if(n===4){
-  if(!state.incidents.length)await step(2);
+  if(!state.incidents.length)await stepInner(2);
   try{applyResult(await api('/api/optimise',{incidents:state.incidents,blocked:state.blocked}))}
   catch(e){apiFail(e);applyResult(localOptimise(state.incidents,state.blocked))}
   log('Optimisation complete: teams assigned by priority + capability - travel time.');
  }
 }
 async function simulate(action,extra={}){
+ setBusy(true);log('Backend recalculating…');
  try{applyResult(await api('/api/simulate',{action,blocked:state.blocked,reports:state.reports,incidentDefs:state.incidentDefs,...extra}))}
  catch(e){apiFail(e);
   if(action==='block-road'){state.blocked=true;log('ALERT: AB Road inaccessible. Recalculating routes & assignments...')}
@@ -237,7 +263,7 @@ async function simulate(action,extra={}){
   const p=localProcess(state.reports,state.incidentDefs);let inc=p.incidents;
   if(action==='resolve-top'&&inc.length){log(`Resolved: ${inc[0].name}. Team freed — next queued incident auto-assigned.`);inc=inc.slice(1)}
   applyResult({...p,incidents:inc,...localOptimise(inc,state.blocked),blocked:state.blocked});
- }
+ }finally{setBusy(false)}
 }
 async function blockRoad(){if(state.blocked)return;const before=$('sEta').textContent;await simulate('block-road');log(`Recalculated. Avg response ${before} -> ${$('sEta').textContent}. Affected teams rerouted automatically.`)}
 async function addEmergency(){
