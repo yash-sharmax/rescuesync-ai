@@ -77,7 +77,10 @@ async function showApp(user){
  try{
   if(!map&&typeof L!=='undefined'){
    map=L.map('map').setView([22.72,75.88],12);
-   L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(map);
+   const tiles=L.tileLayer(API_BASE+'/api/tile?z={z}&x={x}&y={y}',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);
+   let tileFallback=false;
+   tiles.on('tileerror',()=>{if(tileFallback)return;tileFallback=true;
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);});
    layer=L.layerGroup().addTo(map);
   }
  }catch(e){console.warn('Map init failed',e)}
@@ -180,7 +183,7 @@ function log(m){$("log").textContent+="\n"+m;$("log").scrollTop=1e6}
 function sevName(s){return s>=5?"critical":s>=4?"high":s>=3?"medium":"low"}
 function renderReports(){
  $("reports").innerHTML=state.reports.map((r,i)=>`<div class="report"><b>#${i+1}</b> ${r.t}<br><span class="badge b-blue">${r.src}</span></div>`).join("");
- $("sReports").textContent=state.reports.length;$("reportCount").textContent=state.reports.length+" reports";
+ $("sReports").textContent=state.reports.length;$("reportCount").textContent=state.reports.length+" reports";$("reports").scrollTop=0;
 }
 function renderIncidents(){
  if(!state.incidents.length){$("incidents").innerHTML='<p style="color:var(--muted);font-size:13px;margin-top:12px">No active incidents.</p>';return}
