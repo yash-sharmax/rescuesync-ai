@@ -12,7 +12,7 @@ async function api(path,body){
  state.api=true;$('apiPill').textContent='Backend: Vercel API connected';
  return d;
 }
-function apiFail(e){state.api=false;$('apiPill').textContent='Backend: offline fallback mode';$('apiPill').style.background='#713f12';$('apiPill').style.color='#fde68a';console.warn(e)}
+function apiFail(e){state.api=false;$('apiPill').textContent='Backend: offline fallback mode';$('apiPill').style.background='#fef9c3';$('apiPill').style.color='#854d0e';$('apiPill').style.borderColor='#fde68a';console.warn(e)}
 // ---- login ----
 async function doLogin(){
  const email=$('email').value.trim(),password=$('password').value;
@@ -34,6 +34,31 @@ async function doLogin(){
  btn.disabled=false;btn.textContent='Sign in to Dashboard';
 }
 function logout(){sessionStorage.removeItem('rs_user');location.reload()}
+// ---- demo fill (PIN protected) ----
+function openDemoFill(){
+ const err=$('pinError');err.style.display='none';
+ $('pinInput').value='';
+ $('pinOverlay').classList.add('open');
+ setTimeout(()=>$('pinInput').focus(),60);
+}
+function closeDemoFill(){$('pinOverlay').classList.remove('open');$('pinInput').value=''}
+function confirmDemoFill(){
+ const pin=$('pinInput').value.trim(),err=$('pinError');
+ if(pin==='6969'){
+  $('email').value='Demouser@gmail.com';
+  $('password').value='demo@123';
+  $('loginError').style.display='none';
+  closeDemoFill();
+  $('loginBtn').focus();
+ }else{
+  $('email').value='';$('password').value='';
+  err.textContent='Incorrect PIN. Please try again.';
+  err.style.display='block';
+  $('pinInput').value='';$('pinInput').focus();
+ }
+}
+$('pinInput').addEventListener('keydown',e=>{if(e.key==='Enter')confirmDemoFill();if(e.key==='Escape')closeDemoFill()});
+$('pinOverlay').addEventListener('click',e=>{if(e.target===$('pinOverlay'))closeDemoFill()});
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 $('email').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 let map,layer;
@@ -42,7 +67,7 @@ function showApp(user){
  $('userName').textContent=user.name;$('userEmail').textContent=user.email;
  if(!map){
   map=L.map('map').setView([22.72,75.88],12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(map);
   layer=L.layerGroup().addTo(map);
  }
  setTimeout(()=>{map.invalidateSize();drawMap()},400);
@@ -156,7 +181,7 @@ function renderTeams(){
   ${a?`<div style="margin-top:9px;font-size:13.5px">→ <b>${a.incident}</b> (${a.type})<br><small>${a.dist} km · ETA <b style="color:var(--text)">${a.eta} min</b>${a.detour?' · detour ×'+a.detour+' (road blocked)':''} · capability ${a.capMatch?'match +25':'no match'} · priority ${a.priority}</small></div>
   <div class="bar"><i style="width:${load}%"></i></div>`:'<div style="margin-top:8px"><small>Ready — auto-assigned to next queued incident.</small></div>'}
   </div>`}).join("")+
- (state.incidents.length?`<p style="color:var(--muted);font-size:12.5px;margin-top:12px">${Math.max(0,state.incidents.length-state.assignments.length)} incident(s) queued by priority.${state.blocked?' <b style="color:#f87171">AB Road blocked — routes recalculated.</b>':''}</p>`:'');
+ (state.incidents.length?`<p style="color:var(--muted);font-size:12.5px;margin-top:12px">${Math.max(0,state.incidents.length-state.assignments.length)} incident(s) queued by priority.${state.blocked?' <b style="color:#dc2626">AB Road blocked — routes recalculated.</b>':''}</p>`:'');
 }
 function drawMap(){
  if(!map)return;layer.clearLayers();
@@ -169,7 +194,7 @@ function drawMap(){
  state.assignments.forEach(a=>{
   const t=(state.teams.length?state.teams:FALLBACK_TEAMS).find(x=>x.name===a.team);
   const inc=state.incidents.find(x=>x.id===a.incidentId);
-  if(t&&inc)L.polyline([[t.lat,t.lng],[inc.lat,inc.lng]],{color:"#38bdf8",weight:3,dashArray:"7 7"}).addTo(layer);
+  if(t&&inc)L.polyline([[t.lat,t.lng],[inc.lat,inc.lng]],{color:"#2563eb",weight:3,dashArray:"7 7"}).addTo(layer);
  });
  if(state.blocked)L.marker([22.735,75.889],{icon:L.divIcon({html:"🚧",className:"",iconSize:[26,26]})}).addTo(layer).bindPopup("<b>AB Road BLOCKED</b><br>Routes recalculated");
 }
