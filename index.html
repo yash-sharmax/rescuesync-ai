@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RescueSync AI – Intelligent Disaster Intelligence & Emergency Response Coordination</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;font-family:Inter,system-ui,Segoe UI,Arial,sans-serif}
+body{background:#0a0f1a;color:#e6edf7}
+header{padding:16px 20px;background:linear-gradient(90deg,#7f1d1d,#111827 55%,#0f2a4a);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:3px solid #ef4444}
+h1{font-size:26px}h1 span{color:#f87171}.sub{color:#cbd5e1;font-size:13px;margin-top:3px}
+.live{background:#dc2626;padding:5px 12px;border-radius:20px;font-weight:700;font-size:12px;align-self:center;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.55}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:14px 20px}
+.stat{background:#111c2e;border:1px solid #24344d;border-radius:12px;padding:12px}.stat b{font-size:26px;display:block}.stat small{color:#94a3b8}
+.controls{display:flex;gap:8px;flex-wrap:wrap;padding:0 20px 14px}
+button{background:#1d4ed8;color:#fff;border:0;padding:10px 15px;border-radius:9px;font-weight:700;cursor:pointer}button:hover{filter:brightness(1.2)}
+button.red{background:#dc2626}button.amber{background:#d97706}button.green{background:#059669}button.grey{background:#334155}
+.grid{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:12px;padding:0 20px 20px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+.panel{background:#0f1929;border:1px solid #24344d;border-radius:14px;padding:14px;min-height:200px;transition:.3s}
+.panel.active{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b55}
+.panel h2{font-size:16px;margin-bottom:10px}.panel h2 span{color:#f87171}
+#map{height:460px;border-radius:12px;z-index:1}
+.card{background:#16233a;border-left:4px solid #64748b;border-radius:9px;padding:10px;margin:8px 0;font-size:13px;line-height:1.45}
+.card.critical{border-color:#ef4444}.card.high{border-color:#f97316}.card.medium{border-color:#eab308}.card.low{border-color:#22c55e}
+.tag{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;margin:2px 3px 2px 0;background:#334155}
+.tag.red{background:#7f1d1d;color:#fecaca}.tag.amber{background:#78350f;color:#fde68a}.tag.green{background:#064e3b;color:#a7f3d0}.tag.blue{background:#1e3a8a;color:#bfdbfe}
+.small{color:#94a3b8;font-size:12px}.score{float:right;font-size:20px;font-weight:800;color:#fbbf24}
+#log{background:#050a12;border-radius:10px;padding:10px;font-family:ui-monospace,monospace;font-size:12px;height:150px;overflow:auto;color:#86efac}
+.legend{font-size:12px;color:#cbd5e1;margin-top:8px}
+footer{padding:14px 20px;color:#94a3b8;font-size:12px}
+</style></head><body>
+<header><div><h1>Rescue<span>Sync AI</span></h1><div class="sub">Intelligent Disaster Intelligence &amp; Emergency Response Coordination · Nexathon 2026 · Team MATRIX · Indore Simulation</div></div><div class="live">● LIVE SIMULATION</div></header>
+
+<section class="stats">
+<div class="stat"><b id="sReports">0</b><small>Raw reports received</small></div>
+<div class="stat"><b id="sIncidents">0</b><small>Unique incidents (AI consolidated)</small></div>
+<div class="stat"><b id="sDup">0</b><small>Duplicates merged</small></div>
+<div class="stat"><b id="sFlag">0</b><small>Flagged for human verification</small></div>
+<div class="stat"><b id="sEta">–</b><small>Avg response time (assigned)</small></div>
+<div class="stat"><b id="sCov">–</b><small>Coverage (teams assigned)</small></div>
+</section>
+
+<div class="controls">
+<button onclick="step(1)">1 · Receive Reports</button>
+<button onclick="step(2)">2 · Run AI / NLP Processing</button>
+<button onclick="step(3)">3 · Prioritise Incidents</button>
+<button onclick="step(4)">4 · Optimise Team Assignment</button>
+<button class="red" onclick="blockRoad()">🚧 Block AB Road</button>
+<button class="amber" onclick="addEmergency()">➕ New Emergency</button>
+<button class="green" onclick="resolveTop()">✅ Resolve Top Incident</button>
+<button class="grey" onclick="location.reload()">↺ Reset</button>
+</div>
+
+<div class="grid">
+<div>
+ <div class="panel" id="p1"><h2>📥 <span>Raw Emergency Reports</span></h2><div id="reports"><p class="small">Press “1 · Receive Reports”.</p></div></div>
+ <div class="panel" id="p2" style="margin-top:12px"><h2>🧠 <span>AI / NLP Processing</span></h2><div id="log">NLP engine ready. Duplicate detection = text similarity + location match. Extraction = type, people trapped, severity, missing &amp; contradictory fields.</div></div>
+</div>
+<div>
+ <div class="panel"><h2>🗺️ <span>Live Operations Map — Indore</span></h2><div id="map"></div>
+ <div class="legend">🔴 Critical &nbsp;🟠 High &nbsp;🟡 Medium &nbsp;🟢 Low &nbsp;|&nbsp; ⛑ Rescue team &nbsp;|&nbsp; Dashed line = assigned route</div></div>
+ <div class="panel" id="p4" style="margin-top:12px"><h2>⛑ <span>Optimised Team Assignment</span></h2><div id="teams"><p class="small">Assignment appears after Step 4.</p></div></div>
+</div>
+<div class="panel" id="p3"><h2>🚨 <span>Consolidated Incidents — Priority Order</span></h2>
+<p class="small">Priority score = severity×10 + people trapped×2 + type risk + report confidence. Higher = respond first.</p>
+<div id="incidents"><p class="small">No incidents yet.</p></div></div>
+</div>
+<footer>RescueSync AI transforms fragmented emergency information into coordinated, intelligent and adaptive rescue operations. Simulation: 10 unique incidents · 3 rescue teams · duplicate &amp; conflicting reports · dynamically changing road conditions.</footer>
+
+<script>
+// ---------- Simulation data: 10 unique incidents, Indore ----------
+const INCIDENTS=[
+{id:1,name:"Vijay Nagar",lat:22.7533,lng:75.8937,type:"Building Collapse",people:14,sev:5,risk:10},
+{id:2,name:"Rajwada",lat:22.7179,lng:75.8545,type:"Fire",people:8,sev:5,risk:9},
+{id:3,name:"Palasia",lat:22.7244,lng:75.8839,type:"Flood",people:20,sev:4,risk:8},
+{id:4,name:"Rau Bypass",lat:22.6420,lng:75.8100,type:"Road Accident",people:12,sev:4,risk:7},
+{id:5,name:"Bhawarkuan",lat:22.6930,lng:75.8680,type:"Gas Leak",people:6,sev:4,risk:9},
+{id:6,name:"Khajrana",lat:22.7280,lng:75.9120,type:"Fire",people:4,sev:3,risk:6},
+{id:7,name:"Indore Railway Station",lat:22.7170,lng:75.8670,type:"Crowd Emergency",people:30,sev:5,risk:9},
+{id:8,name:"Super Corridor",lat:22.7800,lng:75.8000,type:"Warehouse Fire",people:3,sev:3,risk:6},
+{id:9,name:"Kanadia Bridge",lat:22.7100,lng:75.9500,type:"Flood",people:5,sev:3,risk:7},
+{id:10,name:"Mhow Naka",lat:22.6800,lng:75.8300,type:"Chemical Spill",people:9,sev:4,risk:9}];
+let reports=[
+{t:"Building collapsed near Vijay Nagar square, about 14 people trapped under debris, urgent help needed",src:"Citizen call"},
+{t:"Vijay Nagar me building gir gayi hai, log fase hue hain, jaldi rescue bhejo",src:"WhatsApp"},
+{t:"Collapse at Vijay Nagar, only 2 people inside, situation under control",src:"Social media"},
+{t:"Major fire at Rajwada market, 8 people trapped on first floor, smoke everywhere",src:"Fire helpline"},
+{t:"Rajwada fire spreading fast, shopkeepers trapped, need fire brigade",src:"Citizen call"},
+{t:"Palasia underpass flooded, 20 people stuck in vehicles, water rising rapidly",src:"Traffic police"},
+{t:"Heavy waterlogging Palasia, cars submerged, people waiting on roofs",src:"Citizen call"},
+{t:"Multi vehicle accident Rau Bypass, 12 injured, ambulance needed immediately",src:"Highway patrol"},
+{t:"Gas leak smell near Bhawarkuan, 6 people feeling dizzy, area evacuation needed",src:"Citizen call"},
+{t:"Electrical fire Khajrana, 4 people trapped in building",src:"Citizen call"},
+{t:"Huge crowd crush risk at Indore Railway Station platform, 30 people injured or trapped",src:"Railway staff"},
+{t:"Station par bheed bahut zyada hai, log gir rahe hain, help bhejo",src:"WhatsApp"},
+{t:"Warehouse fire Super Corridor, 3 workers inside, chemicals stored",src:"Factory guard"},
+{t:"Vehicle stuck in flood water at Kanadia Bridge, 5 people inside car",src:"Citizen call"},
+{t:"Chemical spill Mhow Naka, 9 people exposed, strong smell, breathing problem",src:"Citizen call"},
+{t:"Something bad happened somewhere in city, please help quickly",src:"Unknown"},
+{t:"Fire reported, location not clear, people may be trapped",src:"Unknown"},
+{t:"Rajwada me aag lagi hai, 25 log fase hain",src:"Social media"}];
+const TEAMS=[
+{name:"Team ALPHA",base:"Vijay Nagar Base",lat:22.745,lng:75.895,cap:["Building Collapse","Fire","Crowd Emergency"],members:18,speed:30},
+{name:"Team BRAVO",base:"Palasia Base",lat:22.720,lng:75.885,cap:["Road Accident","Crowd Emergency","Fire"],members:14,speed:34},
+{name:"Team CHARLIE",base:"Rajwada Base",lat:22.713,lng:75.850,cap:["Flood","Gas Leak","Chemical Spill"],members:16,speed:28}];
+let blocked=false,processed=[],assignments=[],extraId=11;
+const $=id=>document.getElementById(id);
+const map=L.map('map').setView([22.72,75.88],12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+let layer=L.layerGroup().addTo(map);
+function log(m){$("log").innerHTML+="\n"+m;$("log").scrollTop=1e6}
+function sevName(s){return s>=5?"critical":s>=4?"high":s>=3?"medium":"low"}
+function hav(a,b,c,d){const R=6371,x=(c-a)*Math.PI/180,y=(d-b)*Math.PI/180;const h=Math.sin(x/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+// ---------- NLP ----------
+const LOC=INCIDENTS.map(i=>i.name.toLowerCase());
+const TYPES={"collapse":"Building Collapse","gir gayi":"Building Collapse","fire":"Fire","aag":"Fire","flood":"Flood","waterlog":"Flood","accident":"Road Accident","gas leak":"Gas Leak","crowd":"Crowd Emergency","bheed":"Crowd Emergency","chemical":"Chemical Spill"};
+function extract(r){
+ const t=r.t.toLowerCase();let loc=null;
+ INCIDENTS.forEach(i=>{if(t.includes(i.name.toLowerCase().split(" ")[0]))loc=i});
+ let type=null;for(const k in TYPES)if(t.includes(k))type=TYPES[k];
+ const m=t.match(/(\d+)\s*(people|log|injured|workers|person)/);const people=m?+m[1]:null;
+ const urgent=/urgent|immediately|jaldi|rapidly|major|huge/.test(t);
+ const missing=[];if(!loc)missing.push("location");if(people===null)missing.push("people count");if(!type)missing.push("incident type");
+ return{...r,loc,type,people,urgent,missing,conf:Math.round(55+(loc?20:0)+(type?15:0)+(people!==null?10:0))};
+}
+function tokens(s){return new Set(s.toLowerCase().replace(/[^a-z ]/g,"").split(/\s+/).filter(w=>w.length>3))}
+function sim(a,b){const A=tokens(a),B=tokens(b);let n=0;A.forEach(w=>{if(B.has(w))n++});return n/Math.max(1,Math.min(A.size,B.size))}
+function processNLP(){
+ const ex=reports.map(extract);let clusters=[],dup=0,flags=0;
+ ex.forEach(r=>{
+  let c=clusters.find(c=>r.loc&&c.loc&&r.loc.id===c.loc.id&&(sim(r.t,c.reports[0].t)>0.18||r.type===c.type));
+  if(c){c.reports.push(r);dup++;log(`↳ DUPLICATE merged → ${c.loc.name} (similarity ${Math.round(sim(r.t,c.reports[0].t)*100)}%)`)}
+  else if(r.loc){clusters.push({loc:r.loc,type:r.type||r.loc.type,reports:[r]});log(`✓ New incident: ${r.loc.name} · ${r.type||"?"} · people=${r.people??"unknown"} · confidence ${r.conf}%`)}
+  else{flags++;log(`⚠ FLAGGED for human verification: missing ${r.missing.join(", ")} — “${r.t.slice(0,55)}…”`)}
+  if(r.missing.length&&r.loc)log(`  ⚠ Missing details in report: ${r.missing.join(", ")}`);
+ });
+ processed=clusters.map(c=>{
+  const counts=c.reports.map(r=>r.people).filter(x=>x!==null);
+  const contra=counts.length>1&&(Math.max(...counts)-Math.min(...counts)>=8);
+  if(contra){flags++;log(`⚠ CONTRADICTION at ${c.loc.name}: reports say ${counts.join(" vs ")} people → human verification required`)}
+  const inc={...c.loc,reports:c.reports.length,contra,conf:Math.min(98,70+c.reports.length*8)};
+  inc.score=inc.sev*10+inc.people*2+inc.risk+Math.round(inc.conf/10);
+  return inc;
+ }).sort((a,b)=>b.score-a.score);
+ $("sDup").textContent=dup;$("sFlag").textContent=flags;$("sIncidents").textContent=processed.length;
+ return processed;
+}
+function renderReports(){$("reports").innerHTML=reports.map((r,i)=>`<div class="card"><b>#${i+1}</b> ${r.t}<br><span class="tag blue">${r.src}</span></div>`).join("");$("sReports").textContent=reports.length}
+function renderIncidents(){
+ $("incidents").innerHTML=processed.map((i,n)=>`<div class="card ${sevName(i.sev)}"><span class="score">${i.score}</span><b>#${n+1} ${i.name}</b> — ${i.type}<br>
+ <span class="tag red">${sevName(i.sev).toUpperCase()}</span><span class="tag amber">${i.people} people trapped/injured</span><span class="tag blue">${i.reports} report(s) merged</span><span class="tag green">AI confidence ${i.conf}%</span>
+ ${i.contra?'<span class="tag red">⚠ Contradictory reports — verify</span>':''}
+ <div class="small">Score = ${i.sev}×10 + ${i.people}×2 + risk ${i.risk} + confidence bonus</div></div>`).join("")||'<p class="small">No incidents.</p>';
+}
+function routeFactor(team,inc){
+ if(!blocked)return 1;
+ // AB Road blockage near Palasia–Vijay Nagar corridor midpoint
+ const mid=[22.735,75.889];
+ const d1=hav(team.lat,team.lng,mid[0],mid[1]),d2=hav(inc.lat,inc.lng,mid[0],mid[1]);
+ const direct=hav(team.lat,team.lng,inc.lat,inc.lng);
+ return (d1+d2<direct*1.25)?1.85:1.15;
+}
+function optimise(){
+ assignments=[];const used=new Set();
+ processed.forEach(inc=>{
+  let best=null;
+  TEAMS.forEach((t,ti)=>{if(used.has(ti))return;
+   const dist=hav(t.lat,t.lng,inc.lat,inc.lng),f=routeFactor(t,inc);
+   const eta=Math.round(dist*f/t.speed*60)+4;
+   const cap=t.cap.includes(inc.type)?25:0;
+   const value=inc.score+cap-eta*1.2;
+   if(!best||value>best.value)best={team:t,ti,inc,dist,eta,cap,value,f};
+  });
+  if(best){used.add(best.ti);assignments.push(best)}
+ });
+ const avg=assignments.length?Math.round(assignments.reduce((s,a)=>s+a.eta,0)/assignments.length):0;
+ $("sEta").textContent=avg?avg+" min":"–";
+ $("sCov").textContent=processed.length?Math.round(assignments.length/processed.length*100)+"%":"–";
+ $("teams").innerHTML=TEAMS.map(t=>{
+   const a=assignments.find(x=>x.team===t);
+   return `<div class="card ${a?sevName(a.inc.sev):'low'}"><b>⛑ ${t.name}</b> <span class="small">${t.base} · ${t.members} members · ${t.cap.join(", ")}</span><br>
+   ${a?`→ <b>${a.inc.name}</b> (${a.inc.type}) · ${a.dist.toFixed(1)} km · <b>ETA ${a.eta} min</b>${a.f>1?' · <span class="tag red">detour ×'+a.f+'</span>':''}<br><span class="small">Why: priority ${a.inc.score}, capability match ${a.cap?"+25":"0"}, travel-time penalty −${Math.round(a.eta*1.2)}</span>`:'<span class="tag green">Standby / next in queue</span>'}</div>`}).join("")
+   +`<p class="small">Remaining ${Math.max(0,processed.length-assignments.length)} incident(s) queued by priority — assigned automatically as teams free up. ${blocked?'<b style="color:#f87171">AB Road blocked: routes recalculated.</b>':''}</p>`;
+ drawMap();
+}
+function drawMap(){
+ layer.clearLayers();
+ const colors={critical:"#ef4444",high:"#f97316",medium:"#eab308",low:"#22c55e"};
+ (processed.length?processed:INCIDENTS).forEach(i=>{
+  L.circleMarker([i.lat,i.lng],{radius:11,color:"#fff",weight:2,fillColor:colors[sevName(i.sev)],fillOpacity:.95}).addTo(layer)
+   .bindPopup(`<b>${i.name}</b><br>${i.type}<br>${i.people} people · ${sevName(i.sev)}${i.score?" · priority "+i.score:""}`);
+ });
+ TEAMS.forEach(t=>L.marker([t.lat,t.lng],{icon:L.divIcon({html:"⛑",className:"",iconSize:[24,24]})}).addTo(layer).bindPopup(`<b>${t.name}</b><br>${t.base}`));
+ assignments.forEach(a=>L.polyline([[a.team.lat,a.team.lng],[a.inc.lat,a.inc.lng]],{color:"#38bdf8",weight:3,dashArray:"7 7"}).addTo(layer));
+ if(blocked)L.marker([22.735,75.889],{icon:L.divIcon({html:"🚧",className:"",iconSize:[26,26]})}).addTo(layer).bindPopup("<b>AB Road BLOCKED</b><br>Routes recalculated");
+}
+function step(n){
+ document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+ $("p"+n)?.classList.add("active");
+ if(n===1){renderReports();log("📥 "+reports.length+" raw reports received from calls, WhatsApp, social media & agencies.")}
+ if(n===2){if(!reports.length||$("reports").textContent.includes("Press"))renderReports();processNLP();log(`✅ AI consolidation complete: ${reports.length} reports → ${processed.length} unique incidents.`);renderIncidents()}
+ if(n===3){if(!processed.length)step(2);renderIncidents();log("🚨 Incidents prioritised by severity, people trapped, type risk & confidence.")}
+ if(n===4){if(!processed.length)step(2);optimise();log("⛑ Optimisation complete: teams assigned by priority + capability − travel time.")}
+}
+function blockRoad(){if(blocked)return;blocked=true;log("🚧 ALERT: AB Road inaccessible. Recalculating routes & assignments…");
+ const before=$("sEta").textContent;if(processed.length)optimise();
+ log(`↻ Recalculated. Avg response ${before} → ${$("sEta").textContent}. Affected teams rerouted automatically.`);drawMap()}
+function addEmergency(){
+ const spots=[{name:"Bengali Square",lat:22.740,lng:75.905,type:"Fire",people:7,sev:4,risk:8},
+ {name:"LIG Square",lat:22.733,lng:75.875,type:"Building Collapse",people:10,sev:5,risk:10}];
+ const s=spots[(extraId)%2];INCIDENTS.push({id:extraId++,...s});
+ reports.unshift({t:`${s.type} at ${s.name}, ${s.people} people trapped, urgent rescue needed`,src:"New alert"});
+ renderReports();log(`🆕 New emergency: ${s.name}. Re-running AI + optimisation…`);processNLP();renderIncidents();optimise();
+}
+function resolveTop(){if(!processed.length)return;const top=processed.shift();
+ log(`✅ Resolved: ${top.name}. Team freed — next queued incident auto-assigned.`);renderIncidents();optimise();$("sIncidents").textContent=processed.length}
+drawMap();
+</script></body></html>
